@@ -235,6 +235,12 @@ namespace Ably.PubSub.MessageEncoders
                 }
             }
 
+            // RSL15g, RTL32f
+            if (result.IsSuccess && payload is Message message)
+            {
+                MessagePatchEncoding.EncodeForSending(message);
+            }
+
             return result;
         }
 
@@ -263,7 +269,7 @@ namespace Ably.PubSub.MessageEncoders
             }
         }
 
-        internal static Result DecodePayload(IMessage payload, DecodingContext context, IEnumerable<MessageEncoder> encoders = null, ILogger logger = null)
+        internal static Result DecodePayload(IPayload payload, DecodingContext context, IEnumerable<MessageEncoder> encoders = null, ILogger logger = null)
         {
             var actualEncoders = (encoders ?? DefaultEncoders).ToList();
             var pp = context.PreviousPayload; // We take a chance that this will not be modified but replaced
@@ -285,6 +291,12 @@ namespace Ably.PubSub.MessageEncoders
 
             payload.Data = decodedPayload.Data;
             payload.Encoding = decodedPayload.Encoding;
+
+            // MPD4 - the operations of a received patch are decoded as the data of a message is.
+            if (payload is Message message)
+            {
+                MessagePatchEncoding.DecodeReceived(message, context.ChannelOptions, logger);
+            }
 
             return overallResult;
 

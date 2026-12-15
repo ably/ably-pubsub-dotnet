@@ -24,6 +24,7 @@ namespace Ably.PubSub
         public const int VcDiffDecodeError = 40018;
         public const int BatchError = 40020;
         public const int InvalidPublishRequestInvalidClientSpecifiedId = 40031;
+        public const int PatchOperationCannotBeApplied = 40038;
 
         /* 401 codes */
         public const int Unauthorized = 40100;

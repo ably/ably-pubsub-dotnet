@@ -117,6 +117,15 @@ namespace Ably.PubSub
         [JsonConverter(typeof(ObjectOnlyJsonConverter<MessageAnnotations>))]
         public MessageAnnotations Annotations { get; set; }
 
+        /// <summary>
+        /// The changes that a message whose action is <see cref="MessageAction.MessagePatch"/> makes to the message
+        /// identified by its <see cref="Serial"/> (TM2v). Populate it on the message passed to <c>PatchMessageAsync</c>;
+        /// on a received patch, apply it to your copy of the message with <see cref="ApplyPatch(Message, Message)"/>.
+        /// </summary>
+        [JsonProperty("patches")]
+        [JsonConverter(typeof(MessagePatchesJsonConverter))]
+        public MessagePatches Patches { get; set; }
+
         /// <inheritdoc/>
         public override string ToString()
         {
@@ -153,7 +162,8 @@ namespace Ably.PubSub
                    && string.Equals(Serial, other.Serial)
                    && Equals(Version, other.Version)
                    && Action == other.Action
-                   && Equals(Annotations, other.Annotations);
+                   && Equals(Annotations, other.Annotations)
+                   && Equals(Patches, other.Patches);
         }
 
         /// <inheritdoc/>
@@ -194,26 +204,28 @@ namespace Ably.PubSub
                 hashCode = (hashCode * 397) ^ (Version != null ? Version.GetHashCode() : 0);
                 hashCode = (hashCode * 397) ^ Action.GetHashCode();
                 hashCode = (hashCode * 397) ^ (Annotations != null ? Annotations.GetHashCode() : 0);
+                hashCode = (hashCode * 397) ^ (Patches != null ? Patches.GetHashCode() : 0);
                 return hashCode;
             }
         }
 
         /// <summary>
-        /// Builds the message which is sent to Ably to update, delete or append to the message with the serial of
+        /// Builds the message which is sent to Ably to update, delete, append to or patch the message with the serial of
         /// <paramref name="message"/> (RSL15, RTL32). The result is always a fresh object, so the message supplied
         /// by the caller is never mutated (RSL15c, RTL32c).
         /// </summary>
         /// <remarks>
         /// RSL15b and RTL32b ask for "whatever fields were in the user-supplied Message", so every field of the
         /// caller's message is carried over (id, clientId, connectionId, connectionKey, name, timestamp, data, encoding,
-        /// extras, serial, annotations and version), as cocoa does. The java SDK sends only name, data and extras; that is
+        /// extras, serial, annotations, patches and version), as cocoa does. The java SDK sends only name, data and extras; that is
         /// a known divergence. The action is then set, and the version is replaced with a fresh one built from
         /// <paramref name="operation"/> when an operation is given. Without an operation the caller's version is carried as is.
-        /// The copy is shallow: nested extras and annotations are shared with the original, which is never written to.
+        /// The copy is shallow: nested extras and annotations are shared with the original, which is never written to. The
+        /// patches and their operations are copied, as their data is encoded in place when the message is sent (MPD3).
         /// </remarks>
         /// <param name="message">the message supplied by the caller. It must have a populated serial.</param>
         /// <param name="operation">optional description of the operation, sent as the version (RSL15b7, RTL32b2).</param>
-        /// <param name="action">the action to set: update, delete or append (RSL15b1, RTL32b1).</param>
+        /// <param name="action">the action to set: update, delete, append or patch (RSL15b1, RTL32b1).</param>
         /// <returns>A new message to send.</returns>
         /// <exception cref="AblyException">The serial is empty (RSL15a, RTL32a).</exception>
         internal static Message CreateEdit(Message message, MessageOperation operation, MessageAction action)
@@ -225,7 +237,7 @@ namespace Ably.PubSub
 
             if (message.Serial.IsEmpty())
             {
-                throw new AblyException(new ErrorInfo("A message serial is required to update, delete or append to a message", ErrorCodes.InvalidParameterValue, System.Net.HttpStatusCode.BadRequest));
+                throw new AblyException(new ErrorInfo("A message serial is required to update, delete, append to or patch a message", ErrorCodes.InvalidParameterValue, System.Net.HttpStatusCode.BadRequest));
             }
 
             var edit = new Message
@@ -242,6 +254,7 @@ namespace Ably.PubSub
                 Serial = message.Serial,
                 Version = message.Version,
                 Annotations = message.Annotations,
+                Patches = message.Patches?.Copy(),
                 Action = action,
             };
 
@@ -256,6 +269,28 @@ namespace Ably.PubSub
             }
 
             return edit;
+        }
+
+        /// <summary>
+        /// Applies a <see cref="MessageAction.MessagePatch"/> message to your copy of the message it patches, and returns a
+        /// new copy that looks as if you had received the latest version of the message as a
+        /// <see cref="MessageAction.MessageUpdate"/> (TM9). Neither message is changed (TM9c). To patch JSON you keep outside
+        /// an Ably message, pass a message whose serial is the serial of the patched message and whose data is the JSON
+        /// text, as a string.
+        /// </summary>
+        /// <param name="message">your copy of the message: one received from Ably, or the result of an earlier call.</param>
+        /// <param name="patch">the <see cref="MessageAction.MessagePatch"/> message to apply.</param>
+        /// <returns>
+        /// The patched copy of the message: its action is <see cref="MessageAction.MessageUpdate"/>, its data, encoding and
+        /// extras are the result of the patch's operations, and its version is the patch's version (TM9d).
+        /// </returns>
+        /// <exception cref="AblyException">
+        /// The patch is not a <see cref="MessageAction.MessagePatch"/> or is for another serial (code 40000, TM9a, TM9b), or an
+        /// operation cannot be applied (code 40038, TM9e), in which case none is applied.
+        /// </exception>
+        public static Message ApplyPatch(Message message, Message patch)
+        {
+            return MessagePatchApplier.Apply(message, patch);
         }
 
         /// <summary>

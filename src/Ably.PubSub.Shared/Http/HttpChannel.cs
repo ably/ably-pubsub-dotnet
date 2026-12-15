@@ -263,6 +263,12 @@ namespace Ably.PubSub.Http
         }
 
         /// <inheritdoc/>
+        public Task<UpdateDeleteResult> PatchMessageAsync(Message message, MessageOperation operation = null, IDictionary<string, string> parameters = null)
+        {
+            return EditMessageAsync(message, operation, parameters, MessageAction.MessagePatch);
+        }
+
+        /// <inheritdoc/>
         public Task<PaginatedResult<Message>> GetMessageVersionsAsync(string serial, PaginatedRequestParams query = null)
         {
             // RSL14a
@@ -331,6 +337,16 @@ namespace Ably.PubSub.Http
         {
             // RSL15a, RSL15b1, RSL15b7, RSL15c - a fresh copy is sent, the caller's message is left alone.
             var edit = Message.CreateEdit(message, operation, action);
+
+            // RSL15h, MPD3b - a patch that cannot be sent fails before any request.
+            if (action == MessageAction.MessagePatch)
+            {
+                var patchError = MessagePatchEncoding.ValidateForSending(edit, Options);
+                if (patchError != null)
+                {
+                    throw new AblyException(patchError);
+                }
+            }
 
             var validation = _ablyRest.AblyAuth.ValidateClientIds(new[] { edit });
             if (validation.IsFailure)

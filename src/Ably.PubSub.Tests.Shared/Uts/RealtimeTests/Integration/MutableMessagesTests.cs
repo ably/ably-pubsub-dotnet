@@ -1,6 +1,6 @@
-// Realtime Mutable Messages & Annotations Integration Tests (RTL28, RTL31, RTL32, RTAN1, RTAN2, RTAN4)
+// Realtime Mutable Messages & Annotations Integration Tests (RTL28, RTL31, RTL32, RTL32f, TM2v, TM9, MPD4, RTAN1, RTAN2, RTAN4)
 // Derived from uts/realtime/integration/mutable_messages_test.md
-// at ably/specification@f787470c7e7ea362cbe43e6839529979630800fb
+// at ably/specification@4c7a9554f95efb90168a3ae6f825efcac66d8177
 // Tier: integration
 // Disclosures: infra stand-in: one sandbox app per collection, not per spec file (SandboxAppFixture); the sandbox app's mutable namespace (mutableMessages: true) is added by SandboxApp (the vendored test-app-setup.json lacks it)
 
@@ -32,6 +32,58 @@ namespace Ably.PubSub.Tests.Uts.RealtimeTests.Integration
         public MutableMessagesTests(SandboxAppFixture fixture, ITestOutputHelper output)
             : base(fixture, output)
         {
+        }
+
+        // The patch specs' poll_until_success(getMessage(serial) has the version serial of the patch)
+        private static Task<Message> PollForVersion(IRealtimeChannel channel, string serial, string versionSerial)
+        {
+            return UtsWait.PollUntilSuccess(
+                async () =>
+                {
+                    var msg = await channel.GetMessageAsync(serial);
+                    if (msg.Version.Serial == versionSerial)
+                    {
+                        return msg;
+                    }
+
+                    return null;
+                },
+                timeout: TimeSpan.FromSeconds(15),
+                interval: TimeSpan.FromMilliseconds(500),
+                description: "getMessage(serial) shows version " + versionSerial);
+        }
+
+        private static void AssertJson(object actual, string expectedJson)
+        {
+            var expected = JToken.Parse(expectedJson);
+            JsonValuesEqual(actual as JToken, expected).Should().BeTrue("expected {0} but was {1}", expected.ToString(Newtonsoft.Json.Formatting.None), (actual as JToken)?.ToString(Newtonsoft.Json.Formatting.None) ?? actual?.ToString() ?? "null");
+        }
+
+        // The spec compares JSON values, not text: a number is the same value whatever form it is written in (1 and 1.0), TM9f5a
+        private static bool JsonValuesEqual(JToken actual, JToken expected)
+        {
+            return JToken.DeepEquals(NormalizeNumbers(actual), NormalizeNumbers(expected));
+        }
+
+        private static JToken NormalizeNumbers(JToken token)
+        {
+            if (token == null)
+            {
+                return null;
+            }
+
+            var copy = token.DeepClone();
+            var values = copy is JContainer container ? container.DescendantsAndSelf().OfType<JValue>().ToList() : new List<JValue> { (JValue)copy };
+            foreach (var value in values.Where(v => v.Type == JTokenType.Float))
+            {
+                var number = Convert.ToDouble(value.Value, System.Globalization.CultureInfo.InvariantCulture);
+                if (number == Math.Floor(number) && Math.Abs(number) < 9e15)
+                {
+                    value.Value = (long)number;
+                }
+            }
+
+            return copy;
         }
 
         // NOTE: msgpack variant not applicable: msgpack is compiled out of this SDK build (UseBinaryProtocol is a no-op)
@@ -355,6 +407,240 @@ namespace Ably.PubSub.Tests.Uts.RealtimeTests.Integration
             // Delete
             receivedMessages[3].Action.Should().Be(MessageAction.MessageDelete);
             receivedMessages[3].Serial.Should().Be(serial);
+
+            // Cleanup
+            await CloseClient(clientA);
+            await CloseClient(clientB);
+        }
+
+        // NOTE: msgpack variant not applicable: msgpack is compiled out of this SDK build (UseBinaryProtocol is a no-op)
+        // UTS: realtime/integration/RTL32/patch-message-observed-4
+        [Fact(Timeout = TestTimeoutMs)]
+        [Trait("spec", "RTL32")]
+        public async Task RTL32_PatchMessageObserved()
+        {
+            // Setup
+            var channelName = "mutable:rt-patch-" + RandomId();
+
+            var clientA = Realtime();
+
+            var clientB = Realtime();
+
+            clientA.Connect();
+            clientB.Connect();
+
+            await AwaitConnectionState(clientA.Connection, ConnectionState.Connected, TimeSpan.FromSeconds(10));
+            await AwaitConnectionState(clientB.Connection, ConnectionState.Connected, TimeSpan.FromSeconds(10));
+
+            var channelA = clientA.Channels.Get(channelName);
+            var channelB = clientB.Channels.Get(channelName);
+
+            AssertSucceeded(await channelB.AttachAsync(), "channel_b.attach()");
+
+            var receivedMessages = new CaptureList<Message>();
+            channelB.Subscribe(msg => receivedMessages.Add(msg));
+
+            AssertSucceeded(await channelA.AttachAsync(), "channel_a.attach()");
+
+            // Test Steps
+            // Publish a message with JSON object data and headers
+            AssertSucceeded(
+                await channelA.PublishAsync(new Message(
+                    "patchable",
+                    JObject.Parse(@"{ 'content': [{ 'text': 'Hel' }], 'status': 'draft', 'tmp': true }"),
+                    extras: new MessageExtras(JObject.Parse(@"{ 'headers': { 'draft': 'true', 'author': 'a' } }")))),
+                "channel_a.publish()");
+
+            await UtsWait.PollUntil(
+                () => receivedMessages.Count >= 1,
+                timeout: TimeSpan.FromSeconds(10),
+                interval: TimeSpan.FromMilliseconds(200),
+                description: "client B received the original");
+
+            var original = receivedMessages[0];
+            var serial = original.Serial;
+
+            // Patch via realtime
+            var patchResult = await channelA.PatchMessageAsync(
+                new Message
+                {
+                    Serial = serial,
+                    Patches = new MessagePatches
+                    {
+                        Data = new List<MessagePatchDataOperation>
+                        {
+                            new MessagePatchDataOperation { Op = "append", Path = "/content/0/text", Data = "lo" },
+                            new MessagePatchDataOperation { Op = "set", Path = "/status", Data = "done" },
+                            new MessagePatchDataOperation { Op = "set", Path = "/count", Data = 2 },
+                            new MessagePatchDataOperation { Op = "set", Path = "/content/-", Data = new JObject { ["text"] = "world" } },
+                            new MessagePatchDataOperation { Op = "remove", Path = "/tmp" },
+                        },
+                        Extras = new MessagePatchExtras
+                        {
+                            Headers = new List<MessagePatchHeaderOperation>
+                            {
+                                new MessagePatchHeaderOperation { Op = "set", Key = "status", Value = "complete" },
+                                new MessagePatchHeaderOperation { Op = "remove", Key = "draft" },
+                            },
+                        },
+                    },
+                },
+                new MessageOperation { Description = "patched content" });
+            AssertSucceeded(patchResult, "channel_a.patchMessage()");
+
+            // Wait for client B to receive the patch
+            await UtsWait.PollUntil(
+                () => receivedMessages.Count >= 2,
+                timeout: TimeSpan.FromSeconds(10),
+                interval: TimeSpan.FromMilliseconds(200),
+                description: "client B received the patch");
+
+            var patchMsg = receivedMessages[1];
+
+            // Apply the patch to client B's copy of the message
+            var patched = Message.ApplyPatch(original, patchMsg);
+
+            // Read the message that Ably stores
+            var stored = await PollForVersion(channelB, serial, patchResult.Value.VersionSerial);
+
+            // Assertions
+            // ASSERT patch_result IS UpdateDeleteResult: guaranteed by the declared type Result<UpdateDeleteResult>
+            patchResult.Value.Should().NotBeNull();
+            // ASSERT patch_result.versionSerial IS String: guaranteed by the declared type string
+            patchResult.Value.VersionSerial.Should().NotBeNullOrEmpty();
+
+            // Client B received the patch, with its operations decoded per MPD4
+            patchMsg.Action.Should().Be(MessageAction.MessagePatch);
+            patchMsg.Serial.Should().Be(serial);
+            patchMsg.Version.Serial.Should().Be(patchResult.Value.VersionSerial);
+            // ASSERT patch_msg.patches IS MessagePatches: guaranteed at compile time (Message.Patches is a MessagePatches)
+            patchMsg.Patches.Should().NotBeNull();
+
+            var ops = patchMsg.Patches.Data;
+            ops.Should().HaveCount(5);
+            (ops[0].Op == "append" && ops[0].Path == "/content/0/text").Should().BeTrue();
+            ops[0].Data.Should().Be("lo");
+            string.IsNullOrEmpty(ops[0].Encoding).Should().BeTrue();
+            (ops[1].Op == "set" && ops[1].Path == "/status").Should().BeTrue();
+            ops[1].Data.Should().Be("done");
+            string.IsNullOrEmpty(ops[1].Encoding).Should().BeTrue();
+            // MPD4 — JSON values are decoded
+            (ops[2].Op == "set" && ops[2].Path == "/count").Should().BeTrue();
+            ops[2].Data.Should().Be(2L);
+            string.IsNullOrEmpty(ops[2].Encoding).Should().BeTrue();
+            (ops[3].Op == "set" && ops[3].Path == "/content/-").Should().BeTrue();
+            AssertJson(ops[3].Data, @"{ ""text"": ""world"" }");
+            string.IsNullOrEmpty(ops[3].Encoding).Should().BeTrue();
+            (ops[4].Op == "remove" && ops[4].Path == "/tmp").Should().BeTrue();
+            ops[4].Data.Should().BeNull();
+
+            var headers = patchMsg.Patches.Extras.Headers;
+            headers.Should().HaveCount(2);
+            (headers[0].Op == "set" && headers[0].Key == "status" && (string)headers[0].Value == "complete").Should().BeTrue();
+            (headers[1].Op == "remove" && headers[1].Key == "draft").Should().BeTrue();
+
+            // Applying the patch gives the message that Ably stores
+            patched.Serial.Should().Be(serial);
+            patched.Action.Should().Be(MessageAction.MessageUpdate);
+            stored.Action.Should().Be(MessageAction.MessageUpdate);
+            patched.Version.Serial.Should().Be(stored.Version.Serial);
+            AssertJson(patched.Data, @"{
+              ""content"": [{ ""text"": ""Hello"" }, { ""text"": ""world"" }],
+              ""status"": ""done"",
+              ""count"": 2
+            }");
+            JsonValuesEqual(stored.Data as JToken, patched.Data as JToken).Should().BeTrue();
+            AssertJson(patched.Extras.ToJson()["headers"], @"{ ""author"": ""a"", ""status"": ""complete"" }");
+            JsonValuesEqual(stored.Extras.ToJson()["headers"], patched.Extras.ToJson()["headers"]).Should().BeTrue();
+
+            // Cleanup
+            await CloseClient(clientA);
+            await CloseClient(clientB);
+        }
+
+        // NOTE: msgpack variant not applicable: msgpack is compiled out of this SDK build (UseBinaryProtocol is a no-op)
+        // UTS: realtime/integration/RTL32/patch-json-text-apply-5
+        [Fact(Timeout = TestTimeoutMs)]
+        [Trait("spec", "RTL32")]
+        public async Task RTL32_PatchJsonTextApply()
+        {
+            // Setup
+            var channelName = "mutable:rt-patch-text-" + RandomId();
+
+            var clientA = Realtime();
+
+            var clientB = Realtime();
+
+            clientA.Connect();
+            clientB.Connect();
+
+            await AwaitConnectionState(clientA.Connection, ConnectionState.Connected, TimeSpan.FromSeconds(10));
+            await AwaitConnectionState(clientB.Connection, ConnectionState.Connected, TimeSpan.FromSeconds(10));
+
+            var channelA = clientA.Channels.Get(channelName);
+            var channelB = clientB.Channels.Get(channelName);
+
+            AssertSucceeded(await channelB.AttachAsync(), "channel_b.attach()");
+
+            var receivedMessages = new CaptureList<Message>();
+            channelB.Subscribe(msg => receivedMessages.Add(msg));
+
+            AssertSucceeded(await channelA.AttachAsync(), "channel_a.attach()");
+
+            // Test Steps
+            // A string, not an object: it is sent, stored and delivered as text
+            var text = "{ \"content\" : [ {\"text\":\"Hel\"} ], \"tmp\": 1, \"n\": 1.0 }";
+            AssertSucceeded(await channelA.PublishAsync("text", text), "channel_a.publish()");
+
+            await UtsWait.PollUntil(
+                () => receivedMessages.Count >= 1,
+                timeout: TimeSpan.FromSeconds(10),
+                interval: TimeSpan.FromMilliseconds(200),
+                description: "client B received the original");
+
+            var original = receivedMessages[0];
+            var serial = original.Serial;
+
+            var patchResult = await channelA.PatchMessageAsync(
+                new Message
+                {
+                    Serial = serial,
+                    Patches = new MessagePatches
+                    {
+                        Data = new List<MessagePatchDataOperation>
+                        {
+                            new MessagePatchDataOperation { Op = "append", Path = "/content/0/text", Data = "lo \"world\"" },
+                            new MessagePatchDataOperation { Op = "set", Path = "/content/-", Data = "end" },
+                            new MessagePatchDataOperation { Op = "remove", Path = "/tmp" },
+                            new MessagePatchDataOperation { Op = "set", Path = "/obj", Data = new JObject { ["spaced"] = 1 } },
+                        },
+                    },
+                });
+            AssertSucceeded(patchResult, "channel_a.patchMessage()");
+
+            await UtsWait.PollUntil(
+                () => receivedMessages.Count >= 2,
+                timeout: TimeSpan.FromSeconds(10),
+                interval: TimeSpan.FromMilliseconds(200),
+                description: "client B received the patch");
+
+            var patched = Message.ApplyPatch(original, receivedMessages[1]);
+
+            var stored = await PollForVersion(channelB, serial, patchResult.Value.VersionSerial);
+
+            // Assertions
+            original.Data.Should().Be(text);
+
+            patched.Data.Should().BeOfType<string>();
+            AssertJson(JToken.Parse((string)patched.Data), @"{
+              ""content"": [{ ""text"": ""Hello \""world\"""" }, ""end""],
+              ""n"": 1,
+              ""obj"": { ""spaced"": 1 }
+            }");
+            string.IsNullOrEmpty(patched.Encoding).Should().BeTrue();
+
+            stored.Data.Should().BeOfType<string>();
+            JsonValuesEqual(JToken.Parse((string)stored.Data), JToken.Parse((string)patched.Data)).Should().BeTrue();
 
             // Cleanup
             await CloseClient(clientA);

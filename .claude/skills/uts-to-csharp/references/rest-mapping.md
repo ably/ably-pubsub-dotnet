@@ -4,7 +4,7 @@ Read this **before translating any spec from `uts/rest`**. The REST specs are wr
 
 Symbols are cited by file and member, never by line. "Unit base" is `UtsUnitTestBase`, "integration base" `UtsIntegrationTestBase`, "proxy base" `UtsProxyTestBase`; the infra README is `src/Ably.PubSub.Tests.Shared/Uts/Infra/README.md`. The realtime module's notes (`realtime-mapping.md`) reuse every row below for realtime specs that drive a REST client or a REST-backed realtime method.
 
-SDK facts: `Defaults.ProtocolVersion` is `"6"` (sent as `X-Ably-Version`); `StatsAsync` pins `X-Ably-Version: 2` on `/stats`. The proxy tier needs a uts-proxy binary (no Windows release: README "Proxy tier" and Known gaps `create_proxy_session`).
+SDK facts: `Defaults.ProtocolVersion` is `"7"` (sent as `X-Ably-Version`); `StatsAsync` pins `X-Ably-Version: 2` on `/stats`. The proxy tier needs a uts-proxy binary (no Windows release: README "Proxy tier" and Known gaps `create_proxy_session`).
 
 > ✅ **Runtime status.** The REST SDK surface exists and the mapping entry `rest` has no readiness markers, so `rest` specs are translate **and** evaluate at the unit, integration and proxy tiers (SKILL.md Steps 5 and 6). Evaluate mode is the normal path.
 
@@ -46,7 +46,7 @@ SDK facts: `Defaults.ProtocolVersion` is `"6"` (sent as `X-Ably-Version`); `Stat
 | `ErrorInfo` / `AblyException` | `ErrorInfo` (data) and `AblyException` (thrown, `.ErrorInfo`) | `AblyException.Message` is `ErrorInfo.ToString()`, not the error message (§7) |
 | `PaginatedResult` | `PaginatedResult<T>` | |
 | `HttpPaginatedResponse` | `HttpPaginatedResponse : PaginatedResult<JToken>` | `request()` result |
-| `MessageAction` | `Ably.PubSub.MessageAction` (message-level: `MessageCreate` … `MessageAppend`) | Different from the wire enum `ProtocolMessage.MessageAction` (namespace `Ably.PubSub.Types`) |
+| `MessageAction` | `Ably.PubSub.MessageAction` (message-level: `MessageCreate` … `MessagePatch`) | Different from the wire enum `ProtocolMessage.MessageAction` (namespace `Ably.PubSub.Types`) |
 | `Push` / `PushAdmin` | `client.Push` (`PushHttp`) and `client.Push.Admin` (`PushAdmin`, exposing `DeviceRegistrations` and `ChannelSubscriptions` interfaces) | |
 | `LocalDevice` | `Ably.PubSub.Push.LocalDevice : DeviceDetails` | `client.Device`; the setter is internal (§10) |
 
@@ -142,7 +142,7 @@ On a `Result`-returning API (`DeviceRegistrations.GetAsync` when it returns, and
 | `Message.data` | `Message.Data` (`object`) | a `string`, `byte[]`, or a Newtonsoft `JToken` (`JObject`/`JArray`) for JSON-encoded data; assert with a cast (`((JObject)msg.Data)["key"]`). Publishing a C# anonymous object or `JObject` JSON-encodes it |
 | `extras` | `MessageExtras` | `new MessageExtras(JToken)`, `.ToJson()`, `.Delta` |
 | `PresenceAction` | `PresenceAction` | `Absent`, `Present`, `Enter`, `Leave`, `Update` |
-| `MessageAction` | `Ably.PubSub.MessageAction` | `MessageCreate`=0, `MessageUpdate`, `MessageDelete`, `Meta`, `MessageSummary`, `MessageAppend`; **not** the nested `ProtocolMessage.MessageAction`; `(int)action`, `(MessageAction)n` |
+| `MessageAction` | `Ably.PubSub.MessageAction` | `MessageCreate`=0, `MessageUpdate`, `MessageDelete`, `Meta`, `MessageSummary`, `MessageAppend`, `MessagePatch`=6; **not** the nested `ProtocolMessage.MessageAction`; `(int)action`, `(MessageAction)n` |
 | `AnnotationAction` | `AnnotationAction` | `Create`, `Delete` |
 | `ChannelMode` | `Ably.PubSub.ChannelMode` | `Presence`, `Publish`, `Subscribe`, `PresenceSubscribe`, `AnnotationPublish`, `AnnotationSubscribe` (the first four are what the REST specs use) |
 | `direction`, `unit` strings | `QueryDirection` (`Forwards`, `Backwards`), `StatsIntervalGranularity` (`Minute`, `Hour`, `Day`, `Month`) | spec strings (`"forwards"`, `"hour"`) → enum values; numeric wire actions stay numbers in wire bodies |
@@ -179,6 +179,8 @@ Every row was read in the SDK source. "Throws" means `AblyException`.
 | `channel.getMessage(serialOrMessage)` | `GetMessageAsync(serial)` / `GetMessageAsync(message)` | `Message`; throws (empty serial throws before any request) |
 | `channel.getMessageVersions(serial, params)` | `GetMessageVersionsAsync(serial, PaginatedRequestParams)` or `GetMessageVersionsAsync(Message, PaginatedRequestParams)` | `PaginatedResult<Message>`; the `Message` overload needs a populated serial |
 | `channel.updateMessage(msg, operation?, params?)`, `deleteMessage`, `appendMessage` | `UpdateMessageAsync(Message, MessageOperation, IDictionary<string, string>)`, `DeleteMessageAsync`, `AppendMessageAsync` | `UpdateDeleteResult` (`VersionSerial`) |
+| `channel.patchMessage(msg, operation?, params?)` | `PatchMessageAsync(Message, MessageOperation, IDictionary<string, string>)`; the patch goes in `Message.Patches` (`MessagePatches` with `Data` = `List<MessagePatchDataOperation>` and `Extras` = `MessagePatchExtras`) | throws `AblyException` (40000) for an invalid patch or a cipher channel; JSON null data is `JValue.CreateNull()` (a C# null means no data) |
+| `Message.applyPatch(message, patch)` | static `Message.ApplyPatch(Message, Message)` | returns a new `Message`; throws `AblyException` (40000 for TM9a/b, 40038 `ErrorCodes.PatchOperationCannotBeApplied` for TM9e) |
 | `MessageOperation(clientId:, description:, metadata:)` | `new MessageOperation { ClientId, Description, Metadata }` | |
 | `channel.setOptions(options)` | `((HttpChannel)channel).Options = options` | Idiomatic property (not on `IHttpChannel`); `null` becomes empty options |
 
@@ -510,7 +512,7 @@ Mechanical rewrites, in order:
 | Area | Symbols |
 |---|---|
 | Client | `PubSubHttpClient` (`Channels`, `Auth`, `Push`, `Device`, `TimeAsync`, `StatsAsync`, `Request`, `RequestV2`, `CanConnectToAbly`), `ClientOptions`, `AuthOptions` |
-| Channels | `HttpChannels` (`Get`, `Exists`, `Release`), `IHttpChannel` / `HttpChannel` (`PublishAsync`, `HistoryAsync`, `GetMessageAsync`, `GetMessageVersionsAsync`, `UpdateMessageAsync`, `DeleteMessageAsync`, `AppendMessageAsync`, `StatusAsync`, `Options`, `Presence`, `Annotations`, `Push`), `IPresence` (`GetAsync`, `HistoryAsync`), `HttpAnnotations` |
+| Channels | `HttpChannels` (`Get`, `Exists`, `Release`), `IHttpChannel` / `HttpChannel` (`PublishAsync`, `HistoryAsync`, `GetMessageAsync`, `GetMessageVersionsAsync`, `UpdateMessageAsync`, `DeleteMessageAsync`, `AppendMessageAsync`, `PatchMessageAsync`, `StatusAsync`, `Options`, `Presence`, `Annotations`, `Push`), `IPresence` (`GetAsync`, `HistoryAsync`), `HttpAnnotations` |
 | Auth | `IAblyAuth` (`ClientId`, `AuthorizeAsync`, `RequestTokenAsync`, `CreateTokenRequestAsync`), `TokenDetails`, `TokenParams`, `TokenRequest`, `Capability` |
 | Errors and results | `ErrorInfo`, `AblyException`, `Result` / `Result<T>`, `PaginatedResult<T>`, `HttpPaginatedResponse`, `PaginatedRequestParams`, `StatsRequestParams` |
 | Data types | `Message`, `MessageExtras`, `MessageOperation`, `MessageVersion`, `MessageAnnotations`, `PresenceMessage`, `Annotation`, `PublishResult`, `UpdateDeleteResult`, `ChannelDetails`, `Stats` |

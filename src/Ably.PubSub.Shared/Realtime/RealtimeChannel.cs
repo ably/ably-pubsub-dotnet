@@ -672,6 +672,11 @@ namespace Ably.PubSub.Realtime
             return EditMessageAsync(message, operation, parameters, MessageAction.MessageAppend);
         }
 
+        public Task<Result<UpdateDeleteResult>> PatchMessageAsync(Message message, MessageOperation operation = null, IDictionary<string, string> parameters = null)
+        {
+            return EditMessageAsync(message, operation, parameters, MessageAction.MessagePatch);
+        }
+
         public Task<PaginatedResult<Message>> HistoryAsync()
         {
             var query = new PaginatedRequestParams();
@@ -805,6 +810,16 @@ namespace Ably.PubSub.Realtime
         {
             // RTL32b, RTL32b1, RTL32b2, RTL32c
             var edit = Message.CreateEdit(message, operation, action);
+
+            // RTL32g, MPD3b - a patch that cannot be sent fails before any protocol message.
+            if (action == MessageAction.MessagePatch)
+            {
+                var patchError = MessagePatchEncoding.ValidateForSending(edit, Options);
+                if (patchError != null)
+                {
+                    throw new AblyException(patchError);
+                }
+            }
 
             // The refusal is not wrapped, so the error code of the refusal is preserved (as for publish and annotations).
             EnsureCanPublish();

@@ -6,6 +6,14 @@ namespace Ably.PubSub.MessageEncoders
     {
         private const string EncodingNameStr = "json";
 
+        private readonly bool _parseDates;
+
+        /// <param name="parseDates">false to keep strings that look like dates as strings, as patch values need (MPD4).</param>
+        public JsonEncoder(bool parseDates = true)
+        {
+            _parseDates = parseDates;
+        }
+
         public override string EncodingName => EncodingNameStr;
 
         public override Result<ProcessedPayload> Decode(IPayload payload, DecodingContext context)
@@ -21,7 +29,7 @@ namespace Ably.PubSub.MessageEncoders
             try
             {
                 return Result.Ok(new ProcessedPayload(
-                    JsonHelper.Deserialize(payload.Data as string),
+                    _parseDates ? JsonHelper.Deserialize(payload.Data as string) : JsonHelper.DeserializeWithoutDateParsing(payload.Data as string),
                     RemoveCurrentEncodingPart(payload)));
             }
             catch (Exception ex)

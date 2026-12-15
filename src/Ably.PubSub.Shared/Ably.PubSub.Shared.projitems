@@ -19,6 +19,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)CustomSerialisers\AnnotationActionJsonConverter.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)CustomSerialisers\MessageActionJsonConverter.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)CustomSerialisers\MessageDataConverter.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)CustomSerialisers\MessagePatchesJsonConverter.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)CustomSerialisers\MessageExtrasConverter.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)CustomSerialisers\ObjectOnlyJsonConverter.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)DefaultLoggerSink.cs" />
@@ -125,6 +126,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)MessageEncoders\JsonEncoder.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)MessageEncoders\MessageEncoder.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)MessageEncoders\MessageHandler.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)MessageEncoders\MessagePatchEncoding.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)MessageEncoders\Utf8Encoder.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)PaginatedResult.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Protocol.cs" />
@@ -188,6 +190,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)Types\MessageAnnotations.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\MessageExtras.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\MessageOperation.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Types\MessagePatchApplier.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Types\MessagePatches.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\MessageVersion.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\OperatingSystem.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\PresenceMessage.cs" />

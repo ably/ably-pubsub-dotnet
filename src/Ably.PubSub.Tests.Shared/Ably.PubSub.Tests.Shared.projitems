@@ -172,6 +172,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Transport\AttemptFailedStateTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\AnnotationSpecs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\ObjectsWireTypesSpecs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Types\MessagePatchDateStringSpecs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\MessageTm2Specs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\OperatingSystemTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\MutableMessageTypesTests.cs" />
@@ -240,6 +241,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Unit\ChannelHistoryTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Unit\ChannelMessageVersionsTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Unit\ChannelOptionsTests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Unit\ChannelPatchMessageTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Unit\ChannelPropertiesTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Unit\ChannelPublishTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Unit\ChannelServerInitiatedDetachTests.cs" />
@@ -305,12 +307,15 @@
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\HistoryTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\IdempotencyTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\LoggingTests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\MessageApplyPatchTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\MessageEncodingTests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\MessagePatchTypesTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\MessageTypesTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\MessageVersionsTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\MutableMessageTypesTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\OptionsTypesTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\PaginatedResultTests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\PatchMessageTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\PresenceMessageTypesTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\PublishResultTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RestTests\Unit\PublishTests.cs" />
@@ -345,6 +350,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Integration\Proxy\ConnectionOpenFailuresTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Integration\Proxy\ConnectionResumeTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Integration\Proxy\HeartbeatTests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Integration\Proxy\MessagePatchDecodingTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Integration\Proxy\PresenceReentryTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Integration\Proxy\RestFaultsTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Uts\RealtimeTests\Integration\TokenRenewalTests.cs" />
