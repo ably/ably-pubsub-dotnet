@@ -3,7 +3,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Text;
 using Ably.PubSub.Types;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -480,115 +479,11 @@ namespace Ably.PubSub
         }
 
         // TM9f5, TM9f5d - the text represents the value, and every string in it is written as its JSON string.
+        // TM9f5a: Newtonsoft writes strings as TM9f5d describes, except that it also escapes U+0085, U+2028 and
+        // U+2029, and it writes numbers in its own form; the text still represents the same JSON value.
         private static string WriteJsonText(JToken token)
         {
-            var builder = new StringBuilder();
-            WriteJsonValue(builder, token);
-            return builder.ToString();
-        }
-
-        private static void WriteJsonValue(StringBuilder builder, JToken token)
-        {
-            switch (token.Type)
-            {
-                case JTokenType.Object:
-                    builder.Append('{');
-                    var first = true;
-                    foreach (var property in ((JObject)token).Properties())
-                    {
-                        if (!first)
-                        {
-                            builder.Append(',');
-                        }
-
-                        first = false;
-                        WriteJsonString(builder, property.Name);
-                        builder.Append(':');
-                        WriteJsonValue(builder, property.Value);
-                    }
-
-                    builder.Append('}');
-                    return;
-
-                case JTokenType.Array:
-                    builder.Append('[');
-                    var firstElement = true;
-                    foreach (var element in (JArray)token)
-                    {
-                        if (!firstElement)
-                        {
-                            builder.Append(',');
-                        }
-
-                        firstElement = false;
-                        WriteJsonValue(builder, element);
-                    }
-
-                    builder.Append(']');
-                    return;
-
-                case JTokenType.String:
-                    WriteJsonString(builder, (string)token);
-                    return;
-
-                case JTokenType.Null:
-                case JTokenType.Undefined:
-                    builder.Append("null");
-                    return;
-
-                case JTokenType.Boolean:
-                    builder.Append((bool)token ? "true" : "false");
-                    return;
-
-                default:
-                    builder.Append(token.ToString(Formatting.None));
-                    return;
-            }
-        }
-
-        private static void WriteJsonString(StringBuilder builder, string value)
-        {
-            builder.Append('"');
-            foreach (var c in value)
-            {
-                switch (c)
-                {
-                    case '"':
-                        builder.Append("\\\"");
-                        break;
-                    case '\\':
-                        builder.Append("\\\\");
-                        break;
-                    case '\b':
-                        builder.Append("\\b");
-                        break;
-                    case '\f':
-                        builder.Append("\\f");
-                        break;
-                    case '\n':
-                        builder.Append("\\n");
-                        break;
-                    case '\r':
-                        builder.Append("\\r");
-                        break;
-                    case '\t':
-                        builder.Append("\\t");
-                        break;
-                    default:
-                        if (c < ' ')
-                        {
-                            builder.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
-                        }
-                        else
-                        {
-                            builder.Append(c);
-                        }
-
-                        break;
-                }
-            }
-
-            builder.Append('"');
+            return token.ToString(Formatting.None);
         }
 
         // TM9e - the message names the operation by its index.
