@@ -1120,6 +1120,14 @@ Either way, the entry's draft fix says what the spec should change.
 - **Test impact:** `RequestTests.RSC19f1_VersionParamSetsHeader` passes `["X-Ably-Version"] = "2"` / `"3"` in the `headers` argument and asserts the captured header equals it (so it guards that a request-level header takes precedence over the client default, RSC7e).
 - **Status:** open: public `request` `version` argument not implemented.
 
+### MPD3f — operations that cannot be sent fail with 40000, not 40013
+
+- **Spec point:** MPD3f (test `rest/unit/MPD3f/patch-operations-rejected-0`, from spec PR 607 at `eb86e87`).
+- **What the spec says:** spec PR 607 (based on main): "If an operation supplied by the user is one of the following, the SDK must not send the request, and `patchMessage` must fail with an `ErrorInfo` with `code` 40013 and `statusCode` 400". Spec PR 602 (`4c7a955`, which the other patch tests derive from) changes the sibling MPD3b failures to `code` 40000.
+- **What the SDK does:** fails every patch operation that cannot be sent, MPD3b and MPD3f alike, with 40000 / 400, following spec PR 602.
+- **Test impact:** `PatchMessageTests.MPD3f_PatchOperationsRejected` asserts 40000, with a `// DEVIATION:` comment; the no-request and MPD3d assertions follow the spec.
+- **Status:** intentional until spec PRs 602 and 607 agree on one code.
+
 ## Mock Infrastructure Limitations
 
 *(none)*

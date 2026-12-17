@@ -234,7 +234,7 @@ Every row was read in the SDK source. "Throws" means `AblyException`.
 | `channel.push.listSubscriptions({"limit": "10"})` | `channel.Push.ListSubscriptions(ListSubscriptionsRequest.Empty(10))` | overrides clientId, deviceId and channel from the local device |
 | `DeviceDetails(…)` | `new DeviceDetails { Id, Platform, FormFactor, ClientId, Metadata = JObject, Push = new DeviceDetails.PushData { Recipient = JObject } }` | `FormFactor`/`Platform` are strings |
 
-**REST behaviour that shapes the request** (for assertions on captured requests): `Accept: application/json` always; `Content-Type` only on POST/PUT/PATCH bodies; `X-Ably-Version: 6` (stats: 2) and `Ably-Agent` on every request; `PaginatedRequestParams` always sends `direction` (default `backwards`) and `limit` (default `100`), and `StatsRequestParams` adds `by` (default `minute`); presence `GetAsync(limit, …)` always sends `limit`.
+**REST behaviour that shapes the request** (for assertions on captured requests): `Accept: application/json` always; `Content-Type` only on POST/PUT/PATCH bodies; `X-Ably-Version: 7` (stats: 2) and `Ably-Agent` on every request; `PaginatedRequestParams` always sends `direction` (default `backwards`) and `limit` (default `100`), and `StatsRequestParams` adds `by` (default `minute`); presence `GetAsync(limit, …)` always sends `limit`.
 
 ## 7. Errors & error codes <a id="7-errors"></a>
 

@@ -173,6 +173,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Types\AnnotationSpecs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\ObjectsWireTypesSpecs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\MessagePatchDateStringSpecs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Types\MessagePatchSendSpecs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\MessageTm2Specs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\OperatingSystemTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Types\MutableMessageTypesTests.cs" />

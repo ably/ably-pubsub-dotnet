@@ -1,4 +1,4 @@
-// REST Channel PatchMessage Tests (RSL15, RSL15a, RSL15b, RSL15b1, RSL15e, RSL15g, RSL15h, MPD3, MPD3a, MPD3b, MPD3c, MPD3d, MPD3e)
+// REST Channel PatchMessage Tests (RSL15, RSL15a, RSL15b, RSL15b1, RSL15e, RSL15g, RSL15h, MPD3, MPD3a, MPD3b, MPD3c, MPD3d, MPD3e, MPD3f)
 // Derived from uts/rest/unit/channel/patch_message.md
 // at ably/specification@4c7a9554f95efb90168a3ae6f825efcac66d8177
 // Tier: unit
@@ -246,6 +246,63 @@ namespace Ably.PubSub.Tests.Uts.RestTests.Unit
             // Other operations are still sent on an encrypted channel
             await channel.UpdateMessageAsync(new Message { Serial = "s1", Data = "updated" });
             capturedRequests.Should().HaveCount(1);
+        }
+
+        // NOTE: MPD3f is not in the spec commit this file derives from; this test is translated from
+        // uts/rest/unit/channel/patch_message.md at ably/specification@eb86e87db6e5945ac5a0ba2a55643ea443b409e1 (spec PR 607)
+        // UTS: rest/unit/MPD3f/patch-operations-rejected-0
+        // DEVIATION: spec PR 607 expects 40013; this SDK fails every patch operation that cannot be sent with 40000, as MPD3b does in spec PR 602 — see deviations.md
+        [UtsTheory]
+        [Trait("spec", "MPD3f")]
+        [InlineData("set", "/a", null, null)] // MPD3f1
+        [InlineData("append", "/text", null, null)] // MPD3f2
+        [InlineData("append", "/count", 1, null)] // MPD3f2
+        [InlineData("append", "/text", "\"x\"", "json")] // MPD3f2
+        [InlineData("remove", "/a", "x", null)] // MPD3f3
+        [InlineData("remove", "/a", null, "json")] // MPD3f3
+        [InlineData("move", "/a", "/b", null)] // MPD3f4
+        public async Task MPD3f_PatchOperationsRejected(string op, string path, object data, string encoding)
+        {
+            // Setup
+            var capturedRequests = new CaptureList<PendingHttpRequest>();
+            InstallCapturingMock(capturedRequests);
+
+            var client = Rest(new ClientOptions { Key = "appId.keyId:keySecret", UseBinaryProtocol = false });
+            var channel = client.Channels.Get("test-MPD3f-" + Guid.NewGuid().ToString("N"));
+
+            // Test Steps and Assertions
+            Func<Task> act = () => channel.PatchMessageAsync(new Message
+            {
+                Serial = "s1",
+                Patches = new MessagePatches
+                {
+                    Data = new List<MessagePatchDataOperation>
+                    {
+                        new MessagePatchDataOperation { Op = "set", Path = "/ok", Data = "fine" },
+                        new MessagePatchDataOperation { Op = op, Path = path, Data = data, Encoding = encoding },
+                    },
+                },
+            });
+            var error = (await act.Should().ThrowAsync<AblyException>()).Which.ErrorInfo;
+
+            // DEVIATION: 40000, not the 40013 of spec PR 607 — see deviations.md
+            error.Code.Should().Be(40000);
+            ((int?)error.StatusCode).Should().Be(400);
+
+            capturedRequests.Should().HaveCount(0);
+
+            // MPD3d — a remove whose data is null is sent, without data or encoding
+            // NOTE: JSON null is JValue.CreateNull() in this SDK; a C# null is absent data, which a remove also allows
+            await channel.PatchMessageAsync(new Message
+            {
+                Serial = "s1",
+                Patches = new MessagePatches
+                {
+                    Data = new List<MessagePatchDataOperation> { new MessagePatchDataOperation { Op = "remove", Path = "/a", Data = JValue.CreateNull() } },
+                },
+            });
+            capturedRequests.Should().HaveCount(1);
+            AssertJson(JObject.Parse(capturedRequests[0].BodyText)["patches"]["data"], @"[{ ""op"": ""remove"", ""path"": ""/a"" }]");
         }
 
         // UTS: rest/unit/RSL15a/patch-serial-required-0

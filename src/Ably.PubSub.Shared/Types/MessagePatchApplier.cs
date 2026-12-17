@@ -122,7 +122,8 @@ namespace Ably.PubSub
             {
                 // TM9f2a
                 case MessagePatchDataOperation.Set:
-                    state.Data = operation.Data is JToken token ? token.DeepClone() : operation.Data;
+                    // JSON null is the data of a message whose data is null, as decoding a message gives it.
+                    state.Data = operation.Data is JToken token ? (token.Type == JTokenType.Null ? null : token.DeepClone()) : operation.Data;
                     state.Encoding = operation.Encoding;
                     state.OwnsData = true;
                     return;
@@ -175,7 +176,14 @@ namespace Ably.PubSub
 
                 // TM9f5 - JSON text stays JSON text.
                 case string text:
-                    var root = ParseJsonText(text) as JContainer;
+                    // No depth limit, as JsonHelper reads message data, so a patched result can always be patched again.
+                    var parsed = ParseJsonText(text);
+                    if (parsed == null)
+                    {
+                        throw CannotApply("data", index, "the data is not valid JSON text");
+                    }
+
+                    var root = parsed as JContainer;
                     if (!(root is JObject) && !(root is JArray))
                     {
                         throw CannotApply("data", index, "the data is not JSON text that holds an object or array");
@@ -461,7 +469,7 @@ namespace Ably.PubSub
         {
             try
             {
-                using (var reader = new JsonTextReader(new StringReader(text)) { DateParseHandling = DateParseHandling.None })
+                using (var reader = new JsonTextReader(new StringReader(text)) { DateParseHandling = DateParseHandling.None, MaxDepth = null })
                 {
                     var token = JToken.ReadFrom(reader);
                     if (reader.Read() && reader.TokenType != JsonToken.Comment)

@@ -160,7 +160,7 @@ namespace Ably.PubSub.Tests.Uts.RestTests.Unit
             string.IsNullOrEmpty(patched.Encoding).Should().BeTrue();
             AssertJson(patched.Extras.ToJson(), @"{ ""headers"": { ""status"": ""complete"" } }");
             patched.Patches.Should().BeNull();
-            // ASSERT patched IS Message: guaranteed at compile time (ApplyPatch returns Message)
+            patched.Should().BeOfType<Message>();
         }
 
         // UTS: rest/unit/TM9d/keeps-message-fields-0

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using Newtonsoft.Json.Linq;
 
 namespace Ably.PubSub.MessageEncoders
 {
@@ -21,7 +22,7 @@ namespace Ably.PubSub.MessageEncoders
         };
 
         /// <summary>
-        /// Checks that a patch can be sent on a channel with the given options (RSL15h, RTL32g, MPD3b).
+        /// Checks that a patch can be sent on a channel with the given options (RSL15h, RTL32g, MPD3b, MPD3f).
         /// </summary>
         /// <param name="patch">the message to send, whose action is <see cref="MessageAction.MessagePatch"/>.</param>
         /// <param name="options">the options of the channel it is sent on.</param>
@@ -52,6 +53,12 @@ namespace Ably.PubSub.MessageEncoders
                     {
                         return BadRequest($"patches.data[{index}] has binary data, which is allowed only for an operation without a path or an encoding");
                     }
+
+                    var formError = CheckForm(operation);
+                    if (formError != null)
+                    {
+                        return BadRequest($"patches.data[{index}] ({operation.Op} at '{operation.Path}') {formError}");
+                    }
                 }
 
                 index++;
@@ -76,6 +83,14 @@ namespace Ably.PubSub.MessageEncoders
 
             foreach (var operation in operations.Where(x => x != null))
             {
+                // MPD3d - a remove is sent without data or encoding.
+                if (operation.Op == MessagePatchDataOperation.Remove)
+                {
+                    operation.Data = null;
+                    operation.Encoding = null;
+                    continue;
+                }
+
                 switch (operation.Data)
                 {
                     // MPD3d
@@ -119,6 +134,8 @@ namespace Ably.PubSub.MessageEncoders
 
             foreach (var operation in operations.Where(x => x != null && x.Encoding.IsNotEmpty()))
             {
+                var hadData = operation.Data != null;
+
                 // A context of its own, so the data of an operation is never the base payload of a delta (MPD4).
                 Result result;
                 try
@@ -131,10 +148,50 @@ namespace Ably.PubSub.MessageEncoders
                     result = Result.Fail(new ErrorInfo(ex.Message));
                 }
 
+                // JSON null decodes to a C# null, which means no data: keep it distinct, so a received set-to-null stays one.
+                if (result.IsSuccess && hadData && operation.Data == null)
+                {
+                    operation.Data = JValue.CreateNull();
+                }
+
                 if (result.IsFailure)
                 {
                     logger?.Warning($"Unable to decode the data of a patch operation of message {message.Id}: {result.Error?.Message}");
                 }
+            }
+        }
+
+        // MPD3f - an operation must have the form its op requires. Returns null if it does, else why not.
+        private static string CheckForm(MessagePatchDataOperation operation)
+        {
+            switch (operation.Op)
+            {
+                // MPD3f1 - a C# null is absent data; JSON null is JValue.CreateNull().
+                case MessagePatchDataOperation.Set:
+                    return operation.Data == null ? "is a set without data" : null;
+
+                // MPD3f2
+                case MessagePatchDataOperation.Append:
+                    if (!(operation.Data is string || operation.Data is byte[]))
+                    {
+                        return "is an append whose data is not a string or binary";
+                    }
+
+                    return operation.Encoding.IsNotEmpty() ? "is an append with an encoding" : null;
+
+                // MPD3f3
+                case MessagePatchDataOperation.Remove:
+                    if (operation.Encoding.IsNotEmpty())
+                    {
+                        return "is a remove with an encoding";
+                    }
+
+                    var isNull = operation.Data == null || (operation.Data is JToken token && token.Type == JTokenType.Null);
+                    return isNull ? null : "is a remove with data";
+
+                // MPD3f4
+                default:
+                    return $"has an op, '{operation.Op}', that is not set, append or remove";
             }
         }
 
