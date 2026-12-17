@@ -250,8 +250,8 @@ namespace Ably.PubSub.Tests.Uts.RestTests.Unit
 
         // NOTE: MPD3f is not in the spec commit this file derives from; this test is translated from
         // uts/rest/unit/channel/patch_message.md at ably/specification@eb86e87db6e5945ac5a0ba2a55643ea443b409e1 (spec PR 607)
+        // NOTE: spec PR 607 at eb86e87 writes 40013; it is changing to 40000, the code MPD3b uses in spec PR 602, so the test asserts 40000
         // UTS: rest/unit/MPD3f/patch-operations-rejected-0
-        // DEVIATION: spec PR 607 expects 40013; this SDK fails every patch operation that cannot be sent with 40000, as MPD3b does in spec PR 602 — see deviations.md
         [UtsTheory]
         [Trait("spec", "MPD3f")]
         [InlineData("set", "/a", null, null)] // MPD3f1
@@ -285,7 +285,6 @@ namespace Ably.PubSub.Tests.Uts.RestTests.Unit
             });
             var error = (await act.Should().ThrowAsync<AblyException>()).Which.ErrorInfo;
 
-            // DEVIATION: 40000, not the 40013 of spec PR 607 — see deviations.md
             error.Code.Should().Be(40000);
             ((int?)error.StatusCode).Should().Be(400);
 
