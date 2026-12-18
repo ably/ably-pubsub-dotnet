@@ -198,6 +198,24 @@ namespace Ably.PubSub.Tests.Types
             apply.Should().Throw<AblyException>().Which.ErrorInfo.Message.Should().Contain("not valid JSON");
         }
 
+        // The server refuses all three forms (40000), so only a hand-built patch can carry one.
+        [Theory]
+        [InlineData("{\"op\":\"set\",\"path\":\"/a\"}")]
+        [InlineData("{\"op\":\"set\",\"path\":\"/a\",\"data\":null}")]
+        [InlineData("{\"op\":\"set\"}")]
+        public void ApplyPatch_SetWithNoData_IsRefused(string operationJson)
+        {
+            var message = Message.FromEncoded("{\"serial\":\"s1\",\"timestamp\":1,\"data\":\"{\\\"a\\\":1}\",\"encoding\":\"json\"}");
+            var patch = Message.FromEncoded("{\"action\":6,\"serial\":\"s1\",\"version\":{\"serial\":\"v2\"},\"patches\":{\"data\":[" + operationJson + "]}}");
+
+            Action apply = () => Message.ApplyPatch(message, patch);
+
+            var error = apply.Should().Throw<AblyException>().Which.ErrorInfo;
+            error.Code.Should().Be(ErrorCodes.PatchOperationCannotBeApplied);
+            error.Message.Should().Contain("requires data");
+            ((JToken)message.Data).ToString(Newtonsoft.Json.Formatting.None).Should().Be("{\"a\":1}");
+        }
+
         private static Message Patch(MessagePatchDataOperation operation) => new Message
         {
             Action = MessageAction.MessagePatch,

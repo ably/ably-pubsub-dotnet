@@ -97,6 +97,12 @@ namespace Ably.PubSub
                 throw CannotApply("data", index, $"the operation '{op}' is unknown");
             }
 
+            // A set needs data. JSON null is JValue.CreateNull(), so a C# null means the operation has none.
+            if (op == MessagePatchDataOperation.Set && operation.Data == null)
+            {
+                throw CannotApply("data", index, "a set patch operation requires data");
+            }
+
             var hasPath = operation.Path.IsNotEmpty();
 
             // TM9f1 - an encoding is left only on an operation whose data could not be decoded.
