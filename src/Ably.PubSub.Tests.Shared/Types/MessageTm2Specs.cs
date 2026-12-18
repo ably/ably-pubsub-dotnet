@@ -216,6 +216,7 @@ namespace Ably.PubSub.Tests.Types
         [InlineData(3, MessageAction.Meta)]
         [InlineData(4, MessageAction.MessageSummary)]
         [InlineData(5, MessageAction.MessageAppend)]
+        [InlineData(6, MessageAction.MessagePatch)]
         [Trait("spec", "TM5")]
         public void ActionWireValuesRoundTrip(int wire, MessageAction expected)
         {
@@ -228,7 +229,7 @@ namespace Ably.PubSub.Tests.Types
         [Theory]
         [InlineData("42")]
         [InlineData("-1")]
-        [InlineData("6")]
+        [InlineData("7")]
         [InlineData("null")]
         [InlineData("\"x\"")]
         [Trait("spec", "TM5")]

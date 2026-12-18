@@ -104,10 +104,18 @@ namespace Ably.PubSub
             return stringWriter.ToString();
         }
 
-        private static object DeserializeObject(string value, Type type)
+        /// <summary>
+        /// Deserializes JSON text, keeping strings that look like dates as strings.
+        /// </summary>
+        internal static object DeserializeWithoutDateParsing(string json)
+        {
+            return DeserializeObject(json, null, DateParseHandling.None);
+        }
+
+        private static object DeserializeObject(string value, Type type, DateParseHandling dateParseHandling = DateParseHandling.DateTime)
         {
             JsonSerializer jsonSerializer = GetSerializer();
-            using (JsonTextReader jsonTextReader = new JsonTextReader(new StringReader(value)))
+            using (JsonTextReader jsonTextReader = new JsonTextReader(new StringReader(value)) { DateParseHandling = dateParseHandling })
             {
                 return jsonSerializer.Deserialize(jsonTextReader, type);
             }

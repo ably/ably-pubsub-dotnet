@@ -243,6 +243,24 @@ namespace Ably.PubSub.Realtime
         Task<Result<UpdateDeleteResult>> AppendMessageAsync(Message message, MessageOperation operation = null, IDictionary<string, string> parameters = null);
 
         /// <summary>
+        /// Patches an existing message (RTL32): atomically sets, appends to or removes values inside its JSON data, and sets
+        /// or removes its headers. Only the <see cref="Message.Patches"/> of <paramref name="message"/> change the message.
+        /// Subscribers receive the patch as a <see cref="MessageAction.MessagePatch"/> message, and apply it to their copy of
+        /// the message with <see cref="Message.ApplyPatch(Message, Message)"/>.
+        /// See <see cref="UpdateMessageAsync(Message, MessageOperation, IDictionary{string, string})"/> for the arguments and the result.
+        /// </summary>
+        /// <param name="message">a message with a populated serial and the <see cref="Message.Patches"/> to apply.</param>
+        /// <param name="operation">optional description of the patch, sent as the version of the message (RTL32b2).</param>
+        /// <param name="parameters">optional publish parameters, sent in the params of the protocol message (RTL32e).</param>
+        /// <returns>
+        /// A task of <see cref="Result{T}"/> holding the version serial of the patch (RTL32d). The task faults with an
+        /// <see cref="AblyException"/> (code 40000), without sending a protocol message, on a channel with a cipher, as patches
+        /// cannot be encrypted (RTL32g), or when an operation has an encoding other than <c>json</c>, or binary data with a
+        /// path or the <c>json</c> encoding (MPD3b).
+        /// </returns>
+        Task<Result<UpdateDeleteResult>> PatchMessageAsync(Message message, MessageOperation operation = null, IDictionary<string, string> parameters = null);
+
+        /// <summary>
         /// Returns past message of this channel.
         /// </summary>
         /// <returns><see cref="PaginatedResult{T}"/> of past Messages.</returns>

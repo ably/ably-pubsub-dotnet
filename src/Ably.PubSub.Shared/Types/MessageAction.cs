@@ -2,7 +2,7 @@ namespace Ably.PubSub
 {
     /// <summary>
     /// The action of a <see cref="Message"/> (TM5). Describes what a message represents:
-    /// the creation of a message, a later update, a deletion, metadata, a summary of annotations, or an append.
+    /// the creation of a message, a later update, a deletion, metadata, a summary of annotations, an append, or a patch.
     /// </summary>
     public enum MessageAction
     {
@@ -23,5 +23,11 @@ namespace Ably.PubSub
 
         /// <summary>An append to the data of a previously published message (TM5, MESSAGE_APPEND).</summary>
         MessageAppend = 5,
+
+        /// <summary>
+        /// A patch to values inside a previously published message (TM5, MESSAGE_PATCH). Its <see cref="Message.Patches"/>
+        /// hold the changes; apply them to your copy of the message with <see cref="Message.ApplyPatch(Message, Message)"/>.
+        /// </summary>
+        MessagePatch = 6,
     }
 }

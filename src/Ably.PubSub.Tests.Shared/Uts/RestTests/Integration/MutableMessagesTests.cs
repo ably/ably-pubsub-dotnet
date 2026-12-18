@@ -1,6 +1,6 @@
-// REST Mutable Messages Integration Tests (RSL1n, RSL11, RSL14, RSL15, RSAN1, RSAN2, RSAN3)
+// REST Mutable Messages Integration Tests (RSL1n, RSL11, RSL14, RSL15, RSL15g, RSL15h, MPD3, RSAN1, RSAN2, RSAN3)
 // Derived from uts/rest/integration/mutable_messages.md
-// at ably/specification@f787470c7e7ea362cbe43e6839529979630800fb
+// at ably/specification@4c7a9554f95efb90168a3ae6f825efcac66d8177
 // Tier: integration
 // Disclosures: infra stand-in: one sandbox app per collection, not per spec file (SandboxAppFixture); the sandbox app's mutable namespace (mutableMessages: true) is added by SandboxApp (the vendored test-app-setup.json lacks it)
 
@@ -10,6 +10,8 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using Ably.PubSub.Encryption;
+using Ably.PubSub.Http;
 using Ably.PubSub.Realtime;
 using Ably.PubSub.Tests.Uts.Infra;
 using Ably.PubSub.Tests.Uts.Infra.Integration;
@@ -41,6 +43,58 @@ namespace Ably.PubSub.Tests.Uts.RestTests.Integration
 
         // The specs' full_access_key (app_config.keys[0].key_str).
         private string FullAccessKey => App.Keys[0].KeyStr;
+
+        // The patch specs' poll_until_success(getMessage(serial) has the version serial of the operation)
+        private static Task<Message> PollForVersion(IHttpChannel channel, string serial, string versionSerial)
+        {
+            return UtsWait.PollUntilSuccess(
+                async () =>
+                {
+                    var msg = await channel.GetMessageAsync(serial);
+                    if (msg.Version.Serial == versionSerial)
+                    {
+                        return msg;
+                    }
+
+                    return null;
+                },
+                timeout: PollTimeout,
+                interval: PollInterval,
+                description: "getMessage(serial) shows version " + versionSerial);
+        }
+
+        private static void AssertJson(object actual, string expectedJson)
+        {
+            var expected = JToken.Parse(expectedJson);
+            JsonValuesEqual(actual as JToken, expected).Should().BeTrue("expected {0} but was {1}", expected.ToString(Newtonsoft.Json.Formatting.None), (actual as JToken)?.ToString(Newtonsoft.Json.Formatting.None) ?? actual?.ToString() ?? "null");
+        }
+
+        // The spec compares JSON values, not text: a number is the same value whatever form it is written in (1 and 1.0), TM9f5a
+        private static bool JsonValuesEqual(JToken actual, JToken expected)
+        {
+            return JToken.DeepEquals(NormalizeNumbers(actual), NormalizeNumbers(expected));
+        }
+
+        private static JToken NormalizeNumbers(JToken token)
+        {
+            if (token == null)
+            {
+                return null;
+            }
+
+            var copy = token.DeepClone();
+            var values = copy is JContainer container ? container.DescendantsAndSelf().OfType<JValue>().ToList() : new List<JValue> { (JValue)copy };
+            foreach (var value in values.Where(v => v.Type == JTokenType.Float))
+            {
+                var number = Convert.ToDouble(value.Value, System.Globalization.CultureInfo.InvariantCulture);
+                if (number == Math.Floor(number) && Math.Abs(number) < 9e15)
+                {
+                    value.Value = (long)number;
+                }
+            }
+
+            return copy;
+        }
 
         // NOTE: msgpack variant not applicable: msgpack is compiled out of this SDK build (UseBinaryProtocol is a no-op)
         // UTS: rest/integration/RSL1n/publish-returns-serials-0
@@ -289,6 +343,235 @@ namespace Ably.PubSub.Tests.Uts.RestTests.Integration
             // ASSERT append_result.versionSerial IS String: guaranteed at compile time (VersionSerial is a string)
             appendResult.VersionSerial.Should().NotBeNull();
             appendResult.VersionSerial.Length.Should().BeGreaterThan(0);
+        }
+
+        // NOTE: msgpack variant not applicable: msgpack is compiled out of this SDK build (UseBinaryProtocol is a no-op)
+        // UTS: rest/integration/RSL15/patch-message-3
+        [Fact(Timeout = TestTimeoutMs)]
+        [Trait("spec", "RSL15")]
+        public async Task RSL15_PatchMessage()
+        {
+            // Setup
+            var client = Rest(new ClientOptions { Key = FullAccessKey });
+            var channelName = "mutable:test-RSL15-patch-" + RandomId();
+            var channel = client.Channels.Get(channelName);
+
+            // Test Steps
+            // Publish a message with JSON object data and headers
+            var publishResult = await channel.PublishAsync(new Message(
+                "patchable",
+                JObject.Parse(@"{ 'content': [{ 'text': 'Hel' }], 'status': 'draft', 'tmp': true }"),
+                extras: new MessageExtras(JObject.Parse(@"{ 'headers': { 'draft': 'true', 'author': 'a' } }"))));
+            var serial = publishResult.Serials[0];
+
+            // Patch values inside data, and the headers
+            var patchResult = await channel.PatchMessageAsync(
+                new Message
+                {
+                    Serial = serial,
+                    Patches = new MessagePatches
+                    {
+                        Data = new List<MessagePatchDataOperation>
+                        {
+                            new MessagePatchDataOperation { Op = "append", Path = "/content/0/text", Data = "lo" },
+                            new MessagePatchDataOperation { Op = "set", Path = "/status", Data = "done" },
+                            new MessagePatchDataOperation { Op = "set", Path = "/count", Data = 2 },
+                            new MessagePatchDataOperation { Op = "set", Path = "/content/-", Data = new JObject { ["text"] = "world" } },
+                            new MessagePatchDataOperation { Op = "remove", Path = "/tmp" },
+                        },
+                        Extras = new MessagePatchExtras
+                        {
+                            Headers = new List<MessagePatchHeaderOperation>
+                            {
+                                new MessagePatchHeaderOperation { Op = "set", Key = "status", Value = "complete" },
+                                new MessagePatchHeaderOperation { Op = "remove", Key = "draft" },
+                            },
+                        },
+                    },
+                },
+                new MessageOperation { Description = "patched content" });
+
+            // Poll until the patched version is visible
+            var patchedMsg = await PollForVersion(channel, serial, patchResult.VersionSerial);
+
+            // Assertions
+            // ASSERT patch_result IS UpdateDeleteResult: guaranteed at compile time (PatchMessageAsync returns UpdateDeleteResult)
+            // ASSERT patch_result.versionSerial IS String: guaranteed at compile time (VersionSerial is a string)
+            patchResult.VersionSerial.Should().NotBeNull();
+            patchResult.VersionSerial.Length.Should().BeGreaterThan(0);
+
+            patchedMsg.Serial.Should().Be(serial);
+            patchedMsg.Name.Should().Be("patchable");
+            patchedMsg.Action.Should().Be(MessageAction.MessageUpdate);
+            patchedMsg.Version.Description.Should().Be("patched content");
+
+            AssertJson(patchedMsg.Data, @"{
+              ""content"": [{ ""text"": ""Hello"" }, { ""text"": ""world"" }],
+              ""status"": ""done"",
+              ""count"": 2
+            }");
+            AssertJson(patchedMsg.Extras.ToJson()["headers"], @"{ ""author"": ""a"", ""status"": ""complete"" }");
+        }
+
+        // NOTE: msgpack variant not applicable: msgpack is compiled out of this SDK build (UseBinaryProtocol is a no-op)
+        // UTS: rest/integration/RSL15g/patch-values-round-trip-0
+        [Fact(Timeout = TestTimeoutMs)]
+        [Trait("spec", "RSL15g")]
+        public async Task RSL15g_PatchValuesRoundTrip()
+        {
+            // Setup
+            var client = Rest(new ClientOptions { Key = FullAccessKey });
+            var channelName = "mutable:test-RSL15g-values-" + RandomId();
+            var channel = client.Channels.Get(channelName);
+
+            // Test Steps
+            var publishResult = await channel.PublishAsync("values", new JObject { ["initial"] = true });
+            var serial = publishResult.Serials[0];
+
+            var patchResult = await channel.PatchMessageAsync(
+                new Message
+                {
+                    Serial = serial,
+                    Patches = new MessagePatches
+                    {
+                        Data = new List<MessagePatchDataOperation>
+                        {
+                            new MessagePatchDataOperation { Op = "set", Path = "/string", Data = "text" },
+                            new MessagePatchDataOperation { Op = "set", Path = "/number", Data = 42 },
+                            new MessagePatchDataOperation { Op = "set", Path = "/boolean", Data = false },
+
+                            // NOTE: the spec's data: null is JSON null, which this SDK takes as JValue.CreateNull(); a C# null is no data (MPD3d)
+                            new MessagePatchDataOperation { Op = "set", Path = "/null", Data = JValue.CreateNull() },
+                            new MessagePatchDataOperation { Op = "set", Path = "/object", Data = new JObject { ["b"] = 1 } },
+                            new MessagePatchDataOperation { Op = "set", Path = "/array", Data = new JArray(1, "two") },
+                        },
+                    },
+                });
+
+            var patchedMsg = await PollForVersion(channel, serial, patchResult.VersionSerial);
+
+            // Assertions
+            AssertJson(patchedMsg.Data, @"{
+              ""initial"": true,
+              ""string"": ""text"",
+              ""number"": 42,
+              ""boolean"": false,
+              ""null"": null,
+              ""object"": { ""b"": 1 },
+              ""array"": [1, ""two""]
+            }");
+        }
+
+        // NOTE: msgpack variant not applicable: msgpack is compiled out of this SDK build (UseBinaryProtocol is a no-op)
+        // UTS: rest/integration/RSL15/patch-json-text-4
+        [Fact(Timeout = TestTimeoutMs)]
+        [Trait("spec", "RSL15")]
+        public async Task RSL15_PatchJsonText()
+        {
+            // Setup
+            var client = Rest(new ClientOptions { Key = FullAccessKey });
+            var channelName = "mutable:test-RSL15-patch-text-" + RandomId();
+            var channel = client.Channels.Get(channelName);
+
+            // Test Steps
+            // A string, not an object: it is sent and stored as text, with no encoding
+            var text = "{ \"content\" : [ {\"text\":\"Hel\"} ], \"tmp\": 1, \"n\": 1.0 }";
+            var publishResult = await channel.PublishAsync("text", text);
+            var serial = publishResult.Serials[0];
+
+            var patchResult = await channel.PatchMessageAsync(
+                new Message
+                {
+                    Serial = serial,
+                    Patches = new MessagePatches
+                    {
+                        Data = new List<MessagePatchDataOperation>
+                        {
+                            new MessagePatchDataOperation { Op = "append", Path = "/content/0/text", Data = "lo \"world\"" },
+                            new MessagePatchDataOperation { Op = "set", Path = "/content/-", Data = "end" },
+                            new MessagePatchDataOperation { Op = "remove", Path = "/tmp" },
+                            new MessagePatchDataOperation { Op = "set", Path = "/obj", Data = new JObject { ["spaced"] = 1 } },
+                        },
+                    },
+                });
+
+            var patchedMsg = await PollForVersion(channel, serial, patchResult.VersionSerial);
+
+            // Assertions
+            patchedMsg.Data.Should().BeOfType<string>();
+            AssertJson(JToken.Parse((string)patchedMsg.Data), @"{
+              ""content"": [{ ""text"": ""Hello \""world\"""" }, ""end""],
+              ""n"": 1,
+              ""obj"": { ""spaced"": 1 }
+            }");
+            string.IsNullOrEmpty(patchedMsg.Encoding).Should().BeTrue();
+        }
+
+        // NOTE: msgpack variant not applicable: msgpack is compiled out of this SDK build (UseBinaryProtocol is a no-op)
+        // UTS: rest/integration/RSL15h/patch-encrypted-channel-rejected-0
+        [Fact(Timeout = TestTimeoutMs)]
+        [Trait("spec", "RSL15h")]
+        public async Task RSL15h_PatchEncryptedChannelRejected()
+        {
+            // Setup
+            var client = Rest(new ClientOptions { Key = FullAccessKey });
+            var channelName = "mutable:test-RSL15h-encrypted-" + RandomId();
+            var channel = client.Channels.Get(
+                channelName,
+                new ChannelOptions(new CipherParams("aes", Convert.FromBase64String("WUP6u0K7MXI5Zeo0VppPwg=="), CipherMode.CBC)));
+
+            // Test Steps
+            var publishResult = await channel.PublishAsync("secret", new JObject { ["text"] = "Hel" });
+            var serial = publishResult.Serials[0];
+
+            Func<Task> patch = () => channel.PatchMessageAsync(new Message
+            {
+                Serial = serial,
+                Patches = new MessagePatches
+                {
+                    Data = new List<MessagePatchDataOperation>
+                    {
+                        new MessagePatchDataOperation { Op = "append", Path = "/text", Data = "lo" },
+                    },
+                },
+            });
+            var patchError = (await patch.Should().ThrowAsync<AblyException>()).Which.ErrorInfo;
+
+            var updateResult = await channel.UpdateMessageAsync(
+                new Message { Serial = serial, Data = new JObject { ["text"] = "Hello" } },
+                new MessageOperation { Description = "updated" });
+
+            var updatedMsg = await PollForVersion(channel, serial, updateResult.VersionSerial);
+
+            var versions = await UtsWait.PollUntilSuccess(
+                async () =>
+                {
+                    var page = await channel.GetMessageVersionsAsync(serial);
+                    if (page.Items.Count >= 2)
+                    {
+                        return page;
+                    }
+
+                    return null;
+                },
+                timeout: PollTimeout,
+                interval: PollInterval,
+                description: "getMessageVersions(serial) has 2 items");
+
+            // Assertions
+            patchError.Code.Should().Be(40000);
+            ((int?)patchError.StatusCode).Should().Be(400);
+
+            updatedMsg.Action.Should().Be(MessageAction.MessageUpdate);
+            AssertJson(updatedMsg.Data, @"{ ""text"": ""Hello"" }");
+            updatedMsg.Version.Description.Should().Be("updated");
+
+            // The original and the update, and no version from the patch
+            versions.Items.Should().HaveCount(2);
+            foreach (var item in versions.Items)
+            {
+                item.Version.Serial.Should().BeOneOf(serial, updateResult.VersionSerial);
+            }
         }
 
         // NOTE: msgpack variant not applicable: msgpack is compiled out of this SDK build (UseBinaryProtocol is a no-op)
