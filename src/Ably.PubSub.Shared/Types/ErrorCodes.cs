@@ -25,6 +25,7 @@ namespace Ably.PubSub
         public const int BatchError = 40020;
         public const int InvalidPublishRequestInvalidClientSpecifiedId = 40031;
         public const int PatchOperationCannotBeApplied = 40038;
+        public const int InvalidMessagePatch = 40039;
 
         /* 401 codes */
         public const int Unauthorized = 40100;
