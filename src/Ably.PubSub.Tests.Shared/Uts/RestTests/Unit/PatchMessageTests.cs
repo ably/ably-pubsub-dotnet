@@ -208,7 +208,7 @@ namespace Ably.PubSub.Tests.Uts.RestTests.Unit
                     Patches = new MessagePatches { Data = new List<MessagePatchDataOperation> { op } },
                 });
                 var error = (await act.Should().ThrowAsync<AblyException>()).Which.ErrorInfo;
-                error.Code.Should().Be(40000);
+                error.Code.Should().Be(40039);
                 ((int?)error.StatusCode).Should().Be(400);
             }
 
@@ -250,7 +250,7 @@ namespace Ably.PubSub.Tests.Uts.RestTests.Unit
 
         // NOTE: MPD3f is not in the spec commit this file derives from; this test is translated from
         // uts/rest/unit/channel/patch_message.md at ably/specification@eb86e87db6e5945ac5a0ba2a55643ea443b409e1 (spec PR 607)
-        // NOTE: spec PR 607 at eb86e87 writes 40013; it is changing to 40000, the code MPD3b uses in spec PR 602, so the test asserts 40000
+        // NOTE: spec PR 607 writes 40000; MPD3b and MPD3f are changing to 40039 (invalid_message_patch), so the tests assert 40039
         // UTS: rest/unit/MPD3f/patch-operations-rejected-0
         [UtsTheory]
         [Trait("spec", "MPD3f")]
@@ -285,7 +285,7 @@ namespace Ably.PubSub.Tests.Uts.RestTests.Unit
             });
             var error = (await act.Should().ThrowAsync<AblyException>()).Which.ErrorInfo;
 
-            error.Code.Should().Be(40000);
+            error.Code.Should().Be(40039);
             ((int?)error.StatusCode).Should().Be(400);
 
             capturedRequests.Should().HaveCount(0);

@@ -143,7 +143,7 @@ namespace Ably.PubSub.Tests.Types
             });
 
             var error = (await act.Should().ThrowAsync<AblyException>()).Which.ErrorInfo;
-            error.Code.Should().Be(40000);
+            error.Code.Should().Be(40039);
             ((int?)error.StatusCode).Should().Be(400);
             capturedMessages.Snapshot().Should().NotContain(x => x.Action == ProtocolMessage.MessageAction.Message);
             await CloseClient(client);
@@ -198,7 +198,7 @@ namespace Ably.PubSub.Tests.Types
             apply.Should().Throw<AblyException>().Which.ErrorInfo.Message.Should().Contain("not valid JSON");
         }
 
-        // The server refuses all three forms (40000), so only a hand-built patch can carry one.
+        // The server refuses all three forms (40039), so only a hand-built patch can carry one.
         [Theory]
         [InlineData("{\"op\":\"set\",\"path\":\"/a\"}")]
         [InlineData("{\"op\":\"set\",\"path\":\"/a\",\"data\":null}")]

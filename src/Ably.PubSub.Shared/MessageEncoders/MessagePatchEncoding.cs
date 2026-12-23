@@ -26,7 +26,7 @@ namespace Ably.PubSub.MessageEncoders
         /// </summary>
         /// <param name="patch">the message to send, whose action is <see cref="MessageAction.MessagePatch"/>.</param>
         /// <param name="options">the options of the channel it is sent on.</param>
-        /// <returns><c>null</c> if the patch can be sent, else the error to fail with (40000, 400).</returns>
+        /// <returns><c>null</c> if the patch can be sent, else the error to fail with: 40000 for a channel with a cipher, and 40039 for an operation that cannot be sent.</returns>
         internal static ErrorInfo ValidateForSending(Message patch, ChannelOptions options)
         {
             // RSL15h, RTL32g - patches cannot be encrypted. CipherParams always holds defaults, so only Encrypted says
@@ -36,7 +36,7 @@ namespace Ably.PubSub.MessageEncoders
                 return BadRequest("A message cannot be patched on a channel with a cipher, as patches cannot be encrypted");
             }
 
-            // MPD3b
+            // MPD3b, MPD3f
             var operations = patch.Patches?.Data ?? Enumerable.Empty<MessagePatchDataOperation>();
             var index = 0;
             foreach (var operation in operations)
@@ -46,18 +46,18 @@ namespace Ably.PubSub.MessageEncoders
                     var encoding = operation.Encoding;
                     if (encoding.IsNotEmpty() && encoding != JsonEncoding)
                     {
-                        return BadRequest($"The encoding of patches.data[{index}] must be absent or 'json', not '{encoding}'");
+                        return InvalidPatch($"The encoding of patches.data[{index}] must be absent or 'json', not '{encoding}'");
                     }
 
                     if (operation.Data is byte[] && (operation.Path.IsNotEmpty() || encoding == JsonEncoding))
                     {
-                        return BadRequest($"patches.data[{index}] has binary data, which is allowed only for an operation without a path or an encoding");
+                        return InvalidPatch($"patches.data[{index}] has binary data, which is allowed only for an operation without a path or an encoding");
                     }
 
                     var formError = CheckForm(operation);
                     if (formError != null)
                     {
-                        return BadRequest($"patches.data[{index}] ({operation.Op} at '{operation.Path}') {formError}");
+                        return InvalidPatch($"patches.data[{index}] ({operation.Op} at '{operation.Path}') {formError}");
                     }
                 }
 
@@ -198,6 +198,12 @@ namespace Ably.PubSub.MessageEncoders
         private static ErrorInfo BadRequest(string reason)
         {
             return new ErrorInfo(reason, ErrorCodes.BadRequest, HttpStatusCode.BadRequest);
+        }
+
+        // MPD3b, MPD3f - an operation that cannot be sent.
+        private static ErrorInfo InvalidPatch(string reason)
+        {
+            return new ErrorInfo(reason, ErrorCodes.InvalidMessagePatch, HttpStatusCode.BadRequest);
         }
     }
 }
